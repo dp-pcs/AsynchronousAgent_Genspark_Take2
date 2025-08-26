@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, feature/* ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-frontend:
+    name: Test Frontend (Node.js)
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-js-version: '18'
+        cache: 'npm'
+    
+    - name: Install dependencies
+      run: npm install
+    
+    - name: Install web app dependencies
+      working-directory: apps/web
+      run: npm install
+    
+    - name: Run web app tests
+      working-directory: apps/web
+      run: npm test -- --passWithNoTests
+    
+    - name: Build web app
+      working-directory: apps/web
+      run: npm run build
+
+  test-backend:
+    name: Test Backend (Python)
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      working-directory: services/api
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Run Python tests
+      working-directory: services/api
+      run: pytest -q
+    
+    - name: Test FastAPI health check
+      working-directory: services/api
+      run: |
+        # Start FastAPI in background
+        python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+        API_PID=$!
+        
+        # Wait for server to start
+        sleep 5
+        
+        # Test health endpoint
+        curl -f http://localhost:8000/health
+        
+        # Clean up
+        kill $API_PID
+
+  lint:
+    name: Lint and Format Check
+    runs-on: ubuntu-latest
+    continue-on-error: true  # Make linting non-blocking
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-js-version: '18'
+        cache: 'npm'
+    
+    - name: Install dependencies
+      run: npm install
+    
+    - name: Install web app dependencies
+      working-directory: apps/web
+      run: npm install
+    
+    - name: Lint web app
+      working-directory: apps/web
+      run: npm run lint || true  # Don't fail on lint errors
